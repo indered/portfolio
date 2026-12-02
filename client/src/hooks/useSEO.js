@@ -14,7 +14,7 @@ const SEO_CONFIG = {
   },
   work: {
     title: 'Mahesh Inder | Full Stack & AI Engineer, Work',
-    description: 'Senior Full Stack and AI Engineer in Dubai. 7+ years across Emirates NBD, Tokopedia, Noumena, and withlove.so. APIs featured twice at Google I/O.',
+    description: 'Senior Full Stack and AI Engineer in Dubai. 8+ years across Emirates NBD, Tokopedia, Noumena, and withlove.so. APIs featured twice at Google I/O.',
     keywords: 'Mahesh Inder Work, Full Stack Engineer Dubai, AI Engineer Dubai, React Engineer, Node.js Engineer UAE, Rust Engineer',
     canonical: `${BASE_URL}/work`,
     ogType: 'profile',

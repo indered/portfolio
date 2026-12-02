@@ -23,8 +23,8 @@ test.describe('Work (/work) Page', () => {
     await expect(personaApp).toBeVisible({ timeout: 6000 });
   });
 
-  test('intro text "7+ years" is visible', async ({ page }) => {
-    await expect(page.getByText(/7\+ years of full stack/i)).toBeVisible({ timeout: 6000 });
+  test('intro text "8+ years" is visible', async ({ page }) => {
+    await expect(page.getByText(/8\+ years of full stack/i)).toBeVisible({ timeout: 6000 });
   });
 
   test('availability badges render', async ({ page }) => {

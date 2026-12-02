@@ -319,7 +319,7 @@ export const ABOUT = {
   title: 'Full Stack Developer',
   location: 'Dubai, UAE',
   email: 'mahesh.inder85@gmail.com',
-  bio: "Senior full-stack engineer, 7+ years. Payment systems at Emirates NBD now. Built APIs at Tokopedia that got featured at Google I/O two years running. Microservices architect at Noumena before that. Lives in Dubai, runs marathons on Kite Beach, codes in Rust when the path is hot.",
+  bio: "Senior full-stack engineer, 8+ years. Payment systems at Emirates NBD now. Built APIs at Tokopedia that got featured at Google I/O two years running. Microservices architect at Noumena before that. Lives in Dubai, runs marathons on Kite Beach, codes in Rust when the path is hot.",
   education: {
     degree: 'B.Tech in Computer Science',
     university: 'APJ Abdul Kalam Technical University',

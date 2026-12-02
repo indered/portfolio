@@ -130,7 +130,7 @@ export default function DeveloperSection() {
 
       {/* ── INTRO LINE ── */}
       <div className={styles.intro}>
-        <p>7+ years of full stack development across India, Indonesia and UAE.</p>
+        <p>8+ years of full stack development across India, Indonesia and UAE.</p>
         <p>Currently building withlove.so, an AI agent platform for solopreneurs. Before that: fintech at Emirates NBD, e-commerce at Tokopedia (showcased at Google I/O twice), and a few stops in between.</p>
       </div>
 
