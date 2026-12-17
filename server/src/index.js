@@ -10,6 +10,7 @@ import cron from 'node-cron';
 import connectDB from './config/db.js';
 import { processPendingBookings } from './services/bookingProcessor.js';
 import { startSurveyAppPingCron } from './services/surveyAppPingCron.js';
+import { startSurveyAppXr0tPingCron } from './services/surveyAppXr0tPingCron.js';
 import guestbookRoutes from './routes/guestbook.js';
 import tokenRoutes from './routes/tokens.js';
 import stravaRoutes from './routes/strava.js';
@@ -167,6 +168,7 @@ app.listen(PORT, () => {
   console.log('Booking processor scheduled (every 5 min)');
 
   startSurveyAppPingCron();
+  startSurveyAppXr0tPingCron();
 
   // Run once at startup so dev iteration doesn't wait 5 min
   setTimeout(() => processPendingBookings().catch(() => {}), 3000);

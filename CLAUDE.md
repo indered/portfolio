@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is a new portfolio project. Documentation will be updated as the project develops.
 
+Current deployment is one Render app. The Render service runs the server and also serves the built client in production.
+
 ## Writing Preferences
 
 - Write in full, natural sentences. Not short fragments. Not long academic paragraphs.
@@ -29,6 +31,8 @@ Append one line per bug fix as they happen. Format: `- [symptom] → [root cause
 - `/stats` lost its route breakdown → the dashboard kept only source and area bars after cleanup → private analytics pages should keep route, source, and area aggregates together.
 - The survey ping cron behaved differently from the portfolio keep-alive job → it used a separate start condition and fetch shape → keep background pings in the same startup pattern when they serve the same deployment purpose.
 - The survey service had distinct frontend and backend health URLs → a single ping target would miss one half of the app → keep both health checks explicit when pinging an external service.
+- The repo had a stale Vercel client project after Render became the live host → the client project kept auto-deploying from a linked repo even though the public site was already on Render → remove dead deployment paths when the live hostname is fully owned by Render.
+- Pushed the new resume to `main` (2026-11-14) and the live site kept the old PDF for 16+ min → Render auto-deploy is OFF for `mahesh-portfolio`, every deploy is started by hand, and the first live check used curl without `-L` so it only saw the apex→www 301 → after pushing, start Render > mahesh-portfolio > Manual Deploy > Deploy latest commit, then verify against `https://www.maheshinder.in` with `curl -L`.
 
 ## Skills to actively use here
 

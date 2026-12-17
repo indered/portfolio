@@ -6,6 +6,8 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 
 This is a new portfolio project. Documentation will be updated as the project develops.
 
+Current deployment is one Render app. The Render service runs the server and also serves the built client in production.
+
 ## Writing Preferences
 
 - Write in full, natural sentences. Not short fragments. Not long academic paragraphs.
@@ -45,6 +47,7 @@ Append one line per bug fix as they happen. Format: `- [symptom] → [root cause
 - The survey ping cron behaved differently from the portfolio keep-alive job → it used a separate start condition and fetch shape → keep background pings in the same startup pattern when they serve the same deployment purpose.
 - The survey service had distinct frontend and backend health URLs → a single ping target would miss one half of the app → keep both health checks explicit when pinging an external service.
 - `/stats` ignored `?src=` tags entirely → the page never mounted the analytics hook, so the source param was never sent with page views → every attributable route needs to call `useAnalytics`.
+- The repo had a stale Vercel client project after Render became the live host → the client project kept auto-deploying from a linked repo even though the public site was already on Render → remove dead deployment paths when the live hostname is fully owned by Render.
 
 ## Skills to actively use here
 

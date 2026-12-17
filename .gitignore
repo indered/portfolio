@@ -37,3 +37,6 @@ test-results/
 test-results/
 .claude/worktrees/
 .claude/skills/
+
+__pycache__/
+*.pyc
