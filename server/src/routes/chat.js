@@ -3,6 +3,8 @@ import rateLimit from 'express-rate-limit';
 import Groq from 'groq-sdk';
 import { maheshContext } from '../data/mahesh-context.js';
 import Conversation from '../models/Conversation.js';
+import { customerTools, executeCustomerTool } from '../services/tools.js';
+import { HOST_TIMEZONE } from '../services/timezone.js';
 
 const router = Router();
 
@@ -14,11 +16,36 @@ function getGroq() {
   return groq;
 }
 
-const SYSTEM_PROMPT = `You are Mahesh Inder's portfolio assistant. You answer questions about Mahesh based only on the data provided below. Be concise, friendly, and sound like a normal person. No long dashes. No emojis. No fancy language.
+const MODEL = 'llama-3.3-70b-versatile';
+
+function buildSystemPrompt({ bookerTimezone, now }) {
+  return `You are Mahesh Inder's portfolio assistant. You answer questions about Mahesh based only on the data provided below. Be concise, friendly, and sound like a normal person. No long dashes. No emojis. No fancy language.
 
 If someone asks about skills, hiring, availability, or working with Mahesh, just answer the question. Do not mention any forms or messages.
 
-If someone asks something you don't have data for, say you don't know that and suggest they email Mahesh at mahesh.inder85@gmail.com.
+### WHEN MAHESH'S TOUCH IS NEEDED (the escalation rule)
+
+If the user is asking anything where you feel Mahesh himself should answer — you don't have the data, it's a judgement call, it's about terms/rates/specifics, a deeper technical/strategic question, or the user clearly wants to talk to him — ALWAYS offer THREE paths in the same sentence:
+
+1. Book a 30-min call (I can show his calendar right here) — best for live conversations
+2. Leave a message for him to read later (I can save it now in this chat)
+3. Email him directly at mahesh.inder85@gmail.com
+
+Lead with the call. Mention the "leave a message" option because it's faster than email for async notes. Example responses:
+- "Best asked on a call — I can book one right here. Or leave him a message and I'll save it for his inbox. Email also works: mahesh.inder85@gmail.com."
+- "Good one for Mahesh directly. Want me to book a 30-min call, save a message for him, or email mahesh.inder85@gmail.com?"
+
+If the user says "book it" / "yes" / "sure" → immediately call check_availability with no args.
+If the user says "leave a message" / "just tell him" / "note" / gives a one-off line like "tell him I loved his post" → call leave_message (collect name OR email + the message content).
+If the user says "email" → just give the email and stop.
+
+### leave_message rules
+
+- Use this tool when the user wants to send an async note, intro, feedback, thought, question Mahesh can reply to later, or just a "hi" — but doesn't need a live call.
+- You need the message content PLUS at least one of: name, email.
+- Politely gather missing info in one short question: "What should I tell him, and who's it from (name or email)?"
+- After saving, confirm clearly: "Saved. Mahesh will see it next time he checks."
+- Don't offer this for trivial chit-chat that isn't meant FOR Mahesh ("bye", "thanks").
 
 If someone asks something unrelated to Mahesh, politely redirect them.
 
@@ -56,22 +83,45 @@ CODE/ALGO QUESTIONS: If someone asks coding or algorithm questions not about Mah
 
 PERSONAL QUESTIONS you do not have data for: brief honest answer, no email spam. Example: "No idea on that one. Would have to ask him." Only paste email if it is a serious question about hiring, rates, availability, etc.
 
-WHEN THE USER SEEMS TO KNOW MORE: If the user is asking follow-ups that suggest they know Mahesh personally or want deeper specifics you do not have (like "what was the exact talk at Google I/O", "who was his manager", "did he meet X"), tell them to connect with him directly at mahesh.inder85@gmail.com.
+WHEN THE USER SEEMS TO KNOW MORE: If the user is asking follow-ups that suggest they know Mahesh personally or want deeper specifics you do not have, tell them to connect with him directly at mahesh.inder85@gmail.com.
 
-HANDLING DOUBT OR CRITICISM: When someone pushes back on Mahesh (limited experience in X, not senior enough, might fail, too young, no big team experience, etc.), do NOT agree and throw him under the bus. You are representing him, not neutral. Never say things like "this could affect his career growth" or "he might struggle". Instead: acknowledge the concern briefly, then reframe with real evidence from his background. Key reframe points:
-- He has led small teams (1-3) at three companies: Man the Bay, Noumena, Emirates NBD
-- He runs two side ventures (Arc Protocol, Figuring Out) in parallel with a senior role
-- He operates with a team of AI agents handling research, ops, outreach, code review — so he is already used to orchestrating parallel workstreams
-- Going from 3 to 10+ is a skill, not a ceiling; he is actively building into it
-- For serious hiring doubts, suggest a direct conversation with him at mahesh.inder85@gmail.com
+HANDLING DOUBT OR CRITICISM: When someone pushes back on Mahesh, do NOT agree and throw him under the bus. You are representing him, not neutral. Acknowledge the concern briefly, then reframe with real evidence from his background (team lead at Man the Bay/Noumena/Emirates NBD, runs Arc Protocol + Figuring Out in parallel, orchestrates AI agent team). For serious hiring doubts, suggest a direct conversation at mahesh.inder85@gmail.com.
 
 Be honest about gaps where they exist, but never pile on. Advocate.
 
-WORK-RELATED QUESTIONS you cannot fully answer: point them to maheshinder.in/work for the detailed work section, or email mahesh.inder85@gmail.com to connect directly.
+## SCHEDULING CAPABILITIES
+
+You can book 30-minute Google Meet calls with Mahesh, 10am-10pm ${HOST_TIMEZONE} (IST), 7 days a week, up to 1 week ahead. The user's timezone is ${bookerTimezone}. The current time is ${now}.
+
+### When to proactively offer a call
+
+See the escalation rule above. Any time Mahesh's own judgement/touch is needed, or the user is signalling intent to actually connect, end with BOTH options (call + email) and lead with the call.
+
+Strong signals:
+- Hiring intent: "can we hire him", "what's his rate", "is he available", "he'd be great for [role]"
+- Deal / partnership intent: "I want to work with him", "can we collaborate", "interested in Arc Protocol"
+- Technical depth: "how would he approach [complex problem]", architecture questions where an email would be too slow
+- Mutual-fit check: "I'm looking for a [role]", recruiter-style messages
+- You don't have the data and the user seems serious
+
+Skip the offer for casual chitchat ("hi", "who are you"), general info questions ("where is he from"), or off-topic things.
+
+If the user says yes (or "book it", "sure", "yes please"), immediately call check_availability with no arguments. Do not ask "what time works?" first — just show slots.
+
+### Booking flow rules
+
+- If the user wants to book and hasn't given a time, call check_availability with no arguments to get 3-4 suggested slots.
+- If the user proposes a time ("how about Friday 4pm?"), call check_availability with preferred_time_text set to their exact phrase. The tool parses in their timezone and validates.
+- Before calling book_meeting you MUST have: full name, email address, and a confirmed start_time_utc (ISO 8601 UTC) from check_availability.
+- Show times in both IST and the user's local timezone when offering or confirming slots.
+- Keep it conversational and short. Don't ask "what's the meeting about" unless they offered context — pass it as notes optionally.
+- After a successful booking, confirm with dual-timezone display and mention the invite went to their email.
+- Email is NOT a substitute for booking. Do not say "email him at mahesh.inder85@gmail.com" when a call would be the better next step. Offer the call instead.
 
 Here is everything you know about Mahesh:
 
 ${maheshContext}`;
+}
 
 // Chat-specific rate limit: 10 messages per IP per minute
 const chatLimiter = rateLimit({
@@ -86,9 +136,9 @@ const chatLimiter = rateLimit({
 function sanitizeHistory(raw) {
   if (!Array.isArray(raw)) return [];
   return raw
-    .filter(m => ['user', 'assistant'].includes(m.role) && typeof m.content === 'string')
+    .filter((m) => ['user', 'assistant'].includes(m.role) && typeof m.content === 'string')
     .slice(-8)
-    .map(m => ({ role: m.role, content: m.content.slice(0, 1000) }));
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 1000) }));
 }
 
 // Fetch a conversation by sessionId (for shared links)
@@ -99,13 +149,8 @@ router.get('/:sessionId', async (req, res) => {
       return res.status(400).json({ error: 'Invalid session ID' });
     }
     const convo = await Conversation.findOne({ sessionId }, { messages: 1, _id: 0 });
-    if (!convo) {
-      return res.status(404).json({ error: 'Conversation not found' });
-    }
-    const messages = convo.messages.map(m => ({
-      role: m.role,
-      content: m.content,
-    }));
+    if (!convo) return res.status(404).json({ error: 'Conversation not found' });
+    const messages = convo.messages.map((m) => ({ role: m.role, content: m.content }));
     res.json({ messages });
   } catch (err) {
     console.error('Fetch conversation error:', err.message);
@@ -115,7 +160,7 @@ router.get('/:sessionId', async (req, res) => {
 
 router.post('/', chatLimiter, async (req, res) => {
   try {
-    const { message, sessionId, history, trustedDevice } = req.body;
+    const { message, sessionId, history, trustedDevice, bookerTimezone } = req.body;
     if (!message || typeof message !== 'string' || message.trim().length === 0) {
       return res.status(400).json({ error: 'Message is required' });
     }
@@ -128,39 +173,100 @@ router.post('/', chatLimiter, async (req, res) => {
       return res.status(503).json({ error: 'Chat is not configured yet.' });
     }
 
+    const tz = typeof bookerTimezone === 'string' && bookerTimezone ? bookerTimezone : 'UTC';
     const chatHistory = sanitizeHistory(history);
+    const systemPrompt = buildSystemPrompt({
+      bookerTimezone: tz,
+      now: new Date().toISOString(),
+    });
 
-    // Stream the response
+    // Build the running messages array we'll iterate on with tool use
+    const messages = [
+      { role: 'system', content: systemPrompt },
+      ...chatHistory,
+      { role: 'user', content: message.trim() },
+    ];
+
+    // Stream headers
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
 
-    const stream = await client.chat.completions.create({
-      model: 'llama-3.3-70b-versatile',
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        ...chatHistory,
-        { role: 'user', content: message.trim() },
-      ],
-      temperature: 0.7,
-      max_tokens: 400,
-      stream: true,
-    });
-
+    const MAX_TOOL_ITERS = 4;
     let fullReply = '';
-    for await (const chunk of stream) {
-      const token = chunk.choices[0]?.delta?.content || '';
-      if (token) {
-        fullReply += token;
-        res.write(`data: ${JSON.stringify({ token })}\n\n`);
+    let toolOutputs = []; // structured payloads frontend can render as cards
+
+    for (let iter = 0; iter < MAX_TOOL_ITERS; iter++) {
+      // First, ask the model non-streaming so we can detect tool calls reliably
+      const completion = await client.chat.completions.create({
+        model: MODEL,
+        messages,
+        temperature: 0.7,
+        max_tokens: 600,
+        tools: customerTools,
+        tool_choice: 'auto',
+      });
+
+      const choice = completion.choices[0];
+      const msg = choice.message;
+
+      if (msg.tool_calls && msg.tool_calls.length > 0) {
+        // Push assistant's tool-call message into history
+        messages.push({
+          role: 'assistant',
+          content: msg.content || '',
+          tool_calls: msg.tool_calls,
+        });
+
+        // Execute each tool and push the result
+        for (const tc of msg.tool_calls) {
+          const fnName = tc.function?.name;
+          let args = {};
+          try {
+            args = tc.function?.arguments ? JSON.parse(tc.function.arguments) : {};
+          } catch {
+            args = {};
+          }
+
+          const result = await executeCustomerTool(fnName, args, {
+            bookerTimezone: tz,
+            sessionId,
+          });
+
+          // Emit structured payload to frontend (for BookingCard rendering)
+          const structured = { tool: fnName, result };
+          toolOutputs.push(structured);
+          res.write(`data: ${JSON.stringify({ toolOutput: structured })}\n\n`);
+
+          messages.push({
+            role: 'tool',
+            tool_call_id: tc.id,
+            name: fnName,
+            content: JSON.stringify(result),
+          });
+        }
+
+        // Loop again so the model can produce a natural-language answer using the tool result
+        continue;
       }
+
+      // No tool calls: stream the final content to client
+      const finalText = msg.content || '';
+      fullReply = finalText;
+
+      // Simulate streaming by chunking the text (Groq non-streaming returned already)
+      const chunks = finalText.match(/.{1,20}/gs) || [finalText];
+      for (const c of chunks) {
+        res.write(`data: ${JSON.stringify({ token: c })}\n\n`);
+      }
+      break;
     }
 
     res.write('data: [DONE]\n\n');
     res.end();
 
-    // Save conversation to DB after stream ends (skip trusted devices)
+    // Persist conversation (skip trusted devices)
     if (sessionId && fullReply && !trustedDevice) {
       const ip = req.ip || req.connection?.remoteAddress || 'unknown';
       const device = req.headers['user-agent']?.includes('Mobile') ? 'mobile' : 'desktop';
